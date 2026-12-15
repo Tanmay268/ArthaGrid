@@ -1,4 +1,5 @@
 const { User } = require('../models/User');
+const { runWithTenant, LIVE } = require('../config/tenant');
 const { getWeeklyReport } = require('./report.service');
 const { sendEmail, isConfigured } = require('./email.service');
 const logger = require('../config/logger');
@@ -70,13 +71,13 @@ const sendWeeklyReports = async () => {
 
     const allowed = allowedRecipients();
     const users = await User.find({ isActive: true, 'preferences.weeklyReport': true }).select('name email').lean();
+    // lean() keeps _id; each report below is computed inside that user's own scope.
     const recipients = allowed ? users.filter((u) => allowed.has(u.email.toLowerCase())) : users;
 
     if (recipients.length === 0) {
         return { skipped: false, recipients: 0, sent: 0, failed: 0, excludedByAllowlist: users.length - recipients.length };
     }
 
-    const report = await getWeeklyReport(); // computed once — same for everyone
     let sent = 0;
     let failed = 0;
 
@@ -84,6 +85,8 @@ const sendWeeklyReports = async () => {
     // runs off the request path in a scheduled job, so speed isn't the goal.
     for (const user of recipients) {
         try {
+            // Each person's report comes from their OWN ledger.
+            const report = await runWithTenant(LIVE, () => getWeeklyReport(), String(user._id));
             await sendEmail({
                 to: user.email,
                 subject: `Your ArthaGrid weekly report — ${inr(report.savings)} saved`,

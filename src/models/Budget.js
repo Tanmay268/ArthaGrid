@@ -1,9 +1,10 @@
 const mongoose = require('mongoose');
 const { tenantModel } = require('../config/tenant');
 const { EXPENSE_CATEGORIES } = require('./Transaction');
+const ownerScope = require('../config/ownerScope');
 
-// Budgets are global per category (one shared ledger, same as transactions —
-// see decisions.md: no per-user data isolation yet), not per-user. Only
+// Budgets belong to the user who created them (decisions.md #28), one per
+// category per user. Only
 // expense categories make sense here — there's no such thing as an income
 // "budget".
 const budgetSchema = new mongoose.Schema(
@@ -12,7 +13,6 @@ const budgetSchema = new mongoose.Schema(
             type: String,
             enum: { values: EXPENSE_CATEGORIES, message: `{VALUE} is not a valid expense category` },
             required: [true, 'Category is required'],
-            unique: true, // one budget per category
         },
         monthlyLimit: {
             type: Number,
@@ -38,6 +38,9 @@ const budgetSchema = new mongoose.Schema(
         timestamps: true,
     }
 );
+
+budgetSchema.index({ createdBy: 1, category: 1 }, { unique: true }); // one budget per category per user
+budgetSchema.plugin(ownerScope);
 
 const Budget = tenantModel('Budget', budgetSchema);
 

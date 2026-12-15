@@ -1,7 +1,7 @@
 const { Transaction, INCOME_CATEGORIES, EXPENSE_CATEGORIES } = require('../models/Transaction');
 const { SEED } = require('../data/categorySeed');
 const cache = require('../utils/cache');
-const { currentTenant } = require('../config/tenant');
+const { cacheScope } = require('../config/tenant');
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Category suggestion: a Multinomial Naive Bayes text classifier, written in
@@ -113,10 +113,10 @@ const seedExamples = () =>
 
 // ─── Model lifecycle: rebuilt when the ledger changes ───────────────────────
 
-const cachedByTenant = {}; // live and demo ledgers train separate models
+const cachedByTenant = {}; // each user (and the demo ledger) trains a separate model
 
 const getModel = async () => {
-    const tenant = currentTenant();
+    const tenant = cacheScope();
     const existing = cachedByTenant[tenant];
     if (existing && existing.model && existing.version === cache.version()) return existing;
 

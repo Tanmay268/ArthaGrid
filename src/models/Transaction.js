@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const { tenantModel } = require('../config/tenant');
+const ownerScope = require('../config/ownerScope');
 
 const TRANSACTION_TYPES = ['income', 'expense'];
 
@@ -92,6 +93,10 @@ transactionSchema.index({ merchant: 1 });  // used by recurring-expense detectio
 transactionSchema.pre(/^find/, function () {
   this.where({ isDeleted: { $ne: true } });
 });
+
+// Every query on this model is automatically limited to the signed-in user's
+// own rows (decisions.md #28) — see config/ownerScope.js.
+transactionSchema.plugin(ownerScope);
 
 //convert schema to working model to enable CRUD operations
 const Transaction = tenantModel('Transaction', transactionSchema);

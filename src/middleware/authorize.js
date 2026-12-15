@@ -7,6 +7,7 @@ const PERMISSIONS = {
         'read:budgets',
         'read:users:self',
         'write:users:self',
+        'write:own_transactions', // import statements / use AI on one's OWN ledger only
     ],
     analyst: [
         'read:transactions',
@@ -15,6 +16,7 @@ const PERMISSIONS = {
         'read:budgets',
         'read:users:self',
         'write:users:self',
+        'write:own_transactions', // import statements / use AI on one's OWN ledger only
     ],
     admin: [
         'read:transactions',
@@ -30,6 +32,7 @@ const PERMISSIONS = {
         'delete:users',
         'read:users:self',
         'write:users:self',
+        'write:own_transactions', // import statements / use AI on one's OWN ledger only
     ],
 };
 

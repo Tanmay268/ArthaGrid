@@ -102,4 +102,24 @@ const getHttpSummary = async () => {
     };
 };
 
-module.exports = { register, metricsMiddleware, getHttpSummary, estimateQuantile };
+// ─── AI (Gemini) metrics — labels are small fixed sets, never user data ──────
+const geminiRequests = new client.Counter({
+    name: 'arthagrid_gemini_requests_total',
+    help: 'Gemini API requests by operation and outcome',
+    labelNames: ['operation', 'outcome'], // outcome: ok | rate_limited | quota | error | invalid_output | cache_hit
+    registers: [register],
+});
+const geminiQuotaErrors = new client.Counter({
+    name: 'arthagrid_gemini_quota_errors_total',
+    help: 'Times the Gemini free-tier quota was reported exhausted',
+    registers: [register],
+});
+const geminiTokens = new client.Counter({
+    name: 'arthagrid_gemini_tokens_total',
+    help: 'Gemini tokens used, by direction',
+    labelNames: ['direction'], // input | output
+    registers: [register],
+});
+
+module.exports = {
+    geminiRequests, geminiQuotaErrors, geminiTokens, register, metricsMiddleware, getHttpSummary, estimateQuantile };

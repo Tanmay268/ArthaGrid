@@ -37,7 +37,7 @@ const authenticate = async (req, res, next) => {
     }
 
     req.user = user;  //Attach to request for downstream use
-    runWithTenant(tenant, () => next());
+    runWithTenant(tenant, () => next(), String(user._id));
 };
 
 module.exports = authenticate;

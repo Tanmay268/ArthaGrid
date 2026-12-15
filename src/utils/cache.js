@@ -7,11 +7,10 @@
 // for up to the TTL — at that point, swap this module for Redis; nothing else
 // has to change (callers only use get/set/clear).
 //
-// The ledger is one shared pool (no per-user data), so a cached body is safe
-// to reuse across users — but ONLY behind authenticate/authorize, which is
-// why cacheResponse is mounted after them, never before.
+// Every ledger is private to its owner (decisions.md #28), so keys carry the
+// user id. Mount cacheResponse only AFTER authenticate/authorize.
 
-const { currentTenant } = require('../config/tenant');
+const { cacheScope } = require('../config/tenant');
 
 const MAX_ENTRIES = 200;
 const store = new Map(); // key -> { body, expiresAt }
@@ -28,7 +27,9 @@ const ttlSeconds = () => {
 
 // Live and demo data are separate databases, so one's cached bodies must never
 // be served to the other.
-const scoped = (key) => `${currentTenant()}:${key}`;
+// Also keyed by user: each user has a private ledger, so a cached body must
+// never be served to anyone else.
+const scoped = (key) => `${cacheScope()}:${key}`;
 
 const get = (rawKey) => {
     const key = scoped(rawKey);

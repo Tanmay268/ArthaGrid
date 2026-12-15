@@ -1,6 +1,6 @@
 const { Transaction } = require('../models/Transaction');
 const { getPool, isConfigured } = require('../config/postgres');
-const { isDemoTenant } = require('../config/tenant');
+const { isDemoTenant, ownerScopeUserId, runUnscoped } = require('../config/tenant');
 
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -11,7 +11,7 @@ const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 // (no date filtering) since the rollup always rebuilds the full history.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const computeMonthlyMetrics = async () => {
+const computeMonthlyMetrics = () => runUnscoped(async () => {
     const rows = await Transaction.aggregate([
         { $match: { isDeleted: { $ne: true } } }, // aggregate() bypasses the soft-delete hook
         {
@@ -34,7 +34,7 @@ const computeMonthlyMetrics = async () => {
         net: round2(r.totalIncome - r.totalExpenses),
         transactionCount: r.transactionCount,
     }));
-};
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/v1/internal/jobs/rollup — rebuilds monthly_metrics in Postgres.
@@ -98,6 +98,9 @@ const runRollup = async () => {
 const getMonthlyHistoryFromPostgres = async () => {
     // Rollups mirror the live ledger only; demo data is always computed live from its own database.
     if (isDemoTenant()) return null;
+    // The rollup table is platform-wide (not per user). A signed-in user's
+    // forecast must only use their own data, so compute live instead.
+    if (ownerScopeUserId()) return null;
     if (!isConfigured()) return null;
 
     const pool = getPool();

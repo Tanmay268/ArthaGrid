@@ -20,7 +20,7 @@ describe('Budgets', () => {
         expect(res.status).toBe(403);
     });
 
-    it('lets any role read budgets, including current-month progress', async () => {
+    it('lets a user read their own budgets, including current-month progress', async () => {
         const { token: adminToken, user } = await createUserWithToken({ role: 'admin' });
 
         const create = await request(app)
@@ -40,9 +40,17 @@ describe('Budgets', () => {
         });
 
         const { token: viewerToken } = await createUserWithToken({ role: 'viewer' });
-        const res = await request(app)
+        // Budgets are private to their owner (decisions.md #28): the viewer sees none of the admin's...
+        const other = await request(app)
             .get('/api/v1/budgets')
             .set('Authorization', `Bearer ${viewerToken}`);
+        expect(other.status).toBe(200);
+        expect(other.body.data).toEqual([]);
+
+        // ...while the owner sees their budget with progress.
+        const res = await request(app)
+            .get('/api/v1/budgets')
+            .set('Authorization', `Bearer ${adminToken}`);
 
         expect(res.status).toBe(200);
         const foodBudget = res.body.data.find((b) => b.category === 'food');

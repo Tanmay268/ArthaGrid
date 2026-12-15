@@ -16,9 +16,37 @@ const DEMO = 'demo';
 
 const storage = new AsyncLocalStorage();
 
-const currentTenant = () => storage.getStore() || LIVE;
+// The store holds { tenant, userId, unscoped }.
+//   userId   — who the current request belongs to. Ownership-scoped models
+//              (Transaction, Budget) automatically only see this user's rows.
+//   unscoped — explicit opt-out for system jobs that must see everyone's rows
+//              (admin platform stats, the rollup job). See runUnscoped().
+const currentTenant = () => storage.getStore()?.tenant || LIVE;
 const isDemoTenant = () => currentTenant() === DEMO;
-const runWithTenant = (tenant, fn) => storage.run(tenant, fn);
+const currentUserId = () => storage.getStore()?.userId || null;
+
+const runWithTenant = (tenant, fn, userId = null) => storage.run({ tenant, userId, unscoped: false }, fn);
+
+// Runs fn with ownership scoping switched off (still inside the same tenant).
+const runUnscoped = (fn) => storage.run({ tenant: currentTenant(), userId: null, unscoped: true }, fn);
+
+// The filter ownership-scoped models apply, or null when none applies:
+//   - demo tenant: one shared sandbox ledger by design (decisions.md #27)
+//   - no user in context (seed scripts, cron jobs) or explicitly unscoped
+const ownerScopeUserId = () => {
+    const store = storage.getStore();
+    if (!store || store.unscoped || store.tenant === DEMO || !store.userId) return null;
+    return store.userId;
+};
+
+// A short string that identifies "whose data is this?" — used to key caches so
+// one user's cached response can never be served to another user.
+const cacheScope = () => {
+    const tenant = currentTenant();
+    if (tenant === DEMO) return DEMO;
+    const store = storage.getStore();
+    return store?.userId ? `${LIVE}:${store.userId}` : `${LIVE}:system`;
+};
 
 let demoConnection = null;
 
@@ -69,8 +97,12 @@ module.exports = {
     LIVE,
     DEMO,
     currentTenant,
+    currentUserId,
     isDemoTenant,
     runWithTenant,
+    runUnscoped,
+    ownerScopeUserId,
+    cacheScope,
     getDemoConnection,
     tenantModel,
 };

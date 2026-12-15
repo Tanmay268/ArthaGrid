@@ -1,5 +1,5 @@
 const cache = require('../utils/cache');
-const { currentTenant } = require('../config/tenant');
+const { cacheScope } = require('../config/tenant');
 
 // Requests currently being computed, by cache key. Lets simultaneous misses
 // for the same URL share ONE computation instead of each running the full
@@ -18,7 +18,7 @@ const cacheResponse = async (req, res, next) => {
     if (req.method !== 'GET' || cache.ttlSeconds() <= 0) return next();
 
     const key = req.originalUrl;
-    const inflightKey = `${currentTenant()}:${key}`; // tenants never share an in-flight computation
+    const inflightKey = `${cacheScope()}:${key}`; // users/tenants never share an in-flight computation
 
     const hit = cache.get(key);
     if (hit !== undefined) {

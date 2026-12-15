@@ -32,8 +32,8 @@ const percentChange = (current, previous) => (previous > 0 ? round2(((current - 
 // days before that. Aggregates only — no descriptions or merchants — so the
 // same object is safe to render into an email or an in-app card.
 //
-// The ledger is one shared pool (no per-user data), so every recipient
-// receives the same report.
+// Computed inside the caller's ownership scope, so it only covers that
+// user's own ledger.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const getWeeklyReport = async (endDate = new Date()) => {

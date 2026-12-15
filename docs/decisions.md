@@ -283,3 +283,15 @@ Because demo data is isolated, demo accounts may use every feature including cre
 **Why:** The earlier "demo = read-only flag in the shared database" meant demo visitors couldn't try the product, and any mistake in the flag check would have exposed real data. A separate database makes the isolation structural. `npm run seed:demo` resets only the demo database.
 
 **Trade-offs:** Demo visitors share one sandbox, so they see each other's edits until it's re-seeded (re-run `npm run seed:demo`, e.g. on a schedule). Demo email addresses are reserved against real registration. `npm run clean -- --yes [--demo] [--keep-users]` wipes one database at a time.
+
+---
+
+### 28. Per-user data isolation (ArthaGrid 2.0)
+
+**Decision:** Transactions and budgets belong to the user who created them. A Mongoose plugin (`config/ownerScope.js`) adds the owner filter to every query and aggregation, using the user stored in the request's async context. The demo sandbox and system jobs are exempt (`runUnscoped`).
+
+**Why:** Bank-statement import and AI tools put very private data into the ledger. The earlier "one shared ledger" design (see #6, #22, #27) cannot safely hold it.
+
+**Alternatives considered:** Filtering by hand in each service (easy to forget, and every new AI tool would need it); scoping only new data (two inconsistent models).
+
+**Consequences:** Existing users only see what they created. The analytics cache and the category suggester are keyed per user. Budgets are unique per user per category (run `scripts/migrate-per-user.js`). The Postgres rollup stays platform-wide, so signed-in users' forecasts compute live.

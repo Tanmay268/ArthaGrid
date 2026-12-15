@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const { User } = require('../models/User');
 const { Transaction } = require('../models/Transaction');
 const { getHttpSummary } = require('../config/metrics');
+const { runUnscoped } = require('../config/tenant');
 const { isConfigured: postgresConfigured, getPool } = require('../config/postgres');
 
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -38,7 +39,9 @@ const getUserStats = async () => {
     };
 };
 
-const getTransactionStats = async () => {
+// Platform-wide (aggregate-only) numbers, so deliberately NOT limited to the
+// signed-in admin's own ledger.
+const getTransactionStats = () => runUnscoped(async () => {
     const live = { isDeleted: { $ne: true } };
 
     const [total, span, categories] = await Promise.all([
@@ -67,7 +70,7 @@ const getTransactionStats = async () => {
             sharePercent: expenseTotal ? round2((c.count / expenseTotal) * 100) : 0,
         })),
     };
-};
+});
 
 const getSystemStats = async () => {
     const http = await getHttpSummary();
