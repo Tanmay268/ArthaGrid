@@ -25,7 +25,7 @@ router.post('/', limiter, authenticate, async (req, res) => {
         await server.connect(transport);
         await transport.handleRequest(req, res, req.body);
     } catch (err) {
-        logger.error({ err: err.message }, 'mcp http request failed');
+        logger.error({ type: err.name }, 'mcp http request failed');
         if (!res.headersSent) res.status(500).json({ jsonrpc: '2.0', error: { code: -32603, message: 'Internal server error' }, id: null });
     }
 });

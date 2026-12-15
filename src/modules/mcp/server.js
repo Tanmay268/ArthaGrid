@@ -32,7 +32,7 @@ const createArthaGridMcpServer = (ctx) => {
             } catch (err) {
                 const known = err.statusCode && err.statusCode < 500;
                 mcpToolCalls.inc({ tool: t.name, outcome: known ? 'invalid' : 'error' });
-                if (!known) logger.error({ tool: t.name, err: err.message }, 'mcp tool failed'); // message only: never args or data
+                if (!known) logger.error({ tool: t.name, type: err.name }, 'mcp tool failed'); // never the message or args: errors can echo user data
                 return { isError: true, content: [{ type: 'text', text: known ? err.message : 'The tool failed. Please try again.' }] };
             } finally { stop(); }
         });

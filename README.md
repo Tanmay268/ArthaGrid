@@ -56,6 +56,10 @@ The admin can add and edit data and sees the Admin page; the analyst also gets a
 - **Admin dashboard** and **Prometheus `/metrics`** — platform stats and latency numbers for admins; a token-protected metrics endpoint for Grafana ([docs/observability.md](docs/observability.md))
 - **Load-tested** — a free k6 script and a self-contained test server; measured results and their limits in [docs/load-testing.md](docs/load-testing.md). A small in-process response cache (with request coalescing) came out of it: about 3.7× the throughput at 100 simulated users
 - **React dashboard** (`frontend/`) — Overview, Analytics, Budgets, Forecast, Insights, an "Ask ArthaGrid" copilot page, Transactions, Settings and an Admin page. **Light/dark/system theme toggle**, a mobile-friendly layout (slide-out navigation, tables that turn into cards on phones), toast notifications, loading skeletons and lazy-loaded pages
+- **Bank statement import** *(ArthaGrid 2.0)* — upload a PDF, CSV or Excel statement; it is read, categorised, checked for duplicates and balance errors, then shown for review. Nothing enters your records until you approve the exact selection. Files are deleted right after reading. See [docs/statements.md](docs/statements.md)
+- **AI Analyst** *(optional, free Gemini tier)* — ask about your money in plain language. A supervisor routes the question to specialist agents (analytics, anomaly, transaction intelligence, forecasting, reporting) that use tools; **every number is calculated by code, never by the AI**, and the AI only explains. Without a key, quota left, or consent, answers are built directly from your data. See [docs/agents.md](docs/agents.md)
+- **MCP server** — `arthagrid-mcp-server` exposes 13 role-gated finance tools, resources and prompts over stdio and Streamable HTTP so other AI clients can use ArthaGrid safely. See [docs/mcp.md](docs/mcp.md)
+- **Per-user data isolation** — every user only ever sees their own transactions, budgets, statements, conversations and reports
 - **User management** — self-service profile updates plus admin-driven user control
 - **Hardened by default** — Helmet, credentialed CORS, rate limiting, NoSQL injection sanitization, structured logging (Pino), environment validation, graceful shutdown
 - **API docs** via Swagger UI at `/api-docs` — on the API's own address, and the frontend's `/api-docs` forwards to it
@@ -174,6 +178,9 @@ All endpoints are versioned under `/api/v1`. Full request/response schemas are i
 | Budgets | `/api/v1/budgets` | Per-category monthly limits + progress; read: all roles, write: Admin |
 | Analytics | `/api/v1/analytics` | `metrics`, `forecast`, `anomalies`, `recurring`, `health-score`, `insights` — analyst/admin |
 | Copilot | `/api/v1/copilot` | `ask` — plain-language Q&A over aggregate data; analyst/admin, 20 requests/hour |
+| Statements | `/api/v1/statements` | `upload`, review, edit rows, `import-approval` then `confirm-import` — all roles, own data only |
+| AI Analyst | `/api/v1/ai` | `chat`, `conversations`, `executions`, `approvals`, `reports` — all roles, own data only |
+| MCP | `/api/v1/mcp` | Streamable HTTP MCP endpoint (stateless) |
 | Admin | `/api/v1/admin` | `stats` — platform overview; admin only |
 | Also | `/health`, `/metrics`, `/api-docs` | uptime check; Prometheus metrics (bearer `METRICS_TOKEN`); Swagger UI |
 
@@ -237,3 +244,21 @@ ArthaGrid is **designed** to run on free-tier hosting for everything except the 
 6. **Free-tier trade-offs are real:** the API sleeps when idle (about a minute to wake), MongoDB Atlas M0 is capped at roughly 100 operations per second, and the in-process cache is per instance. See [docs/deployment.md](docs/deployment.md) and [docs/load-testing.md](docs/load-testing.md) for what was measured and what was not.
 
 The complete list of what is deliberately not built (OpenTelemetry tracing, PDF reports, verified-email sign-up, a shared cache, a full audit log, microservices) is in [docs/upgrades.md](docs/upgrades.md).
+
+## ArthaGrid 2.0 documentation
+
+| Topic | Where |
+|---|---|
+| How statement import works | [docs/statements.md](docs/statements.md) |
+| MCP server (tools, resources, transports) | [docs/mcp.md](docs/mcp.md) |
+| AI Analyst, agents, forecasting | [docs/agents.md](docs/agents.md) |
+| Security and privacy of the AI features | [docs/security-ai.md](docs/security-ai.md) |
+| Step-by-step workflows with diagrams | [docs/workflows.md](docs/workflows.md), [docs/diagrams.md](docs/diagrams.md) |
+| Problems met, trade-offs and how they were solved | [docs/challenges.md](docs/challenges.md) |
+
+### Turning the AI on (free tier)
+1. Create a free key in Google AI Studio. **Do not enable billing.**
+2. Set `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env` (the model name is deliberately not hardcoded; run `npm run ai:check` to list what your key can use).
+3. Ticking *Allow AI to explain results* in the AI Analyst page, or *Allow AI* on a statement upload, is what actually permits sending anything to Gemini.
+
+Run MCP over stdio: `ARTHAGRID_MCP_TOKEN=<access token> npm run mcp:stdio`.

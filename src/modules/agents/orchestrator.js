@@ -194,7 +194,7 @@ const handleChat = async ({ ctx, message, conversationId, aiConsent = false, now
     } catch (err) {
         exec.status = 'failed'; exec.error = { code: err.code || 'INTERNAL', message: err.code === 'AGENT_TIMEOUT' ? err.message : 'The request could not be completed.' };
         metrics.agentErrors.inc({ reason: err.code === 'AGENT_TIMEOUT' ? 'unavailable' : 'internal' });
-        if (err.code !== 'AGENT_TIMEOUT') logger.error({ err: err.message, stack: process.env.NODE_ENV === 'test' ? err.stack : undefined }, 'agent request failed'); // never message/prompt text
+        if (err.code !== 'AGENT_TIMEOUT') logger.error({ code: err.code, type: err.name }, 'agent request failed'); // never the message: SDK errors can echo prompts
         answer = 'Sorry, I could not complete that request. Please try again.';
     } finally {
         clearTimeout(timer);
