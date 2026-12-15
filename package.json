@@ -14,6 +14,7 @@
     "eval:categorizer": "node scripts/evaluate-categorizer.js",
     "loadtest:server": "node loadtest/server.js",
     "ai:check": "node scripts/ai-check.js",
+    "mcp:stdio": "node scripts/mcp-stdio.js",
     "migrate:per-user": "node scripts/migrate-per-user.js"
   },
   "keywords": [],
@@ -22,6 +23,7 @@
   "type": "commonjs",
   "dependencies": {
     "@google/genai": "^3.9.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",

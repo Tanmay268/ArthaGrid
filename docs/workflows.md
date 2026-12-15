@@ -217,3 +217,32 @@ flowchart TD
 
 **Why an AI agent cannot approve its own work:** approvals are only created and consumed by the HTTP routes behind the user's login. No
 function the AI layer can call creates or consumes one.
+
+## W11. An MCP tool call  *(Phase 2)*
+
+```mermaid
+sequenceDiagram
+  participant C as MCP client (agent / Claude Desktop)
+  participant T as Transport (in-memory / stdio / HTTP)
+  participant S as Per-user MCP server
+  participant E as Finance engine
+  participant D as MongoDB (owner-scoped)
+  C->>T: tools/call get_financial_summary {dates}
+  Note over T: HTTP: login token checked + rate limit first
+  T->>S: request (server was built for THIS user and role)
+  S->>S: Zod validation (dates, limits). Unknown tool for this role = not found
+  S->>E: run inside the user's data scope
+  E->>D: queries (filtered to this user automatically)
+  D-->>E: rows
+  E-->>S: numbers (rupees, 2 decimals)
+  S-->>C: JSON result + metrics recorded (no data in logs)
+```
+
+**What the AI can and cannot do here:** read the user's summaries, trends, anomalies and statements; *propose* a report draft or category
+suggestions. It cannot write transactions, import statements, approve anything, or choose another user.
+
+## W12. Saving a report  *(Phase 2 propose, Phase 8 approve)*
+1. The assistant calls `save_analysis` with only dates and a type.
+2. The server recomputes the report and stores a **draft** (expires in 1 hour) plus an approval bound to the draft's hash.
+3. The app shows "Save this report?". Only the user's click, through the logged-in API, can approve it.
+4. Not approved in time: the draft is deleted automatically.

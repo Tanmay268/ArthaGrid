@@ -309,3 +309,48 @@ What we did → What to remember.**
 - Overlap detection returned "exact" for everything (a mixed-up condition) until a test of two overlapping statements failed.
 - A test imported a statement and *then* tried an invalid approval id, getting `409` instead of `404` because a finished
   statement can't be imported again. The order in the test was wrong, not the rule; fixed by checking the made-up id first.
+
+---
+
+## Phase 2: MCP server and the finance engine
+
+### 43. Who does the maths? (the most important rule)
+- **Problem:** If an AI model is allowed to add up numbers, it will sometimes get them wrong, and with money that is not acceptable.
+- **What we did:** all calculations live in one plain-code module, `src/modules/finance/engine.js`. Every MCP tool (and later every agent)
+  calls it. The AI only receives the finished numbers and explains them. Tools never accept numbers from the AI.
+
+### 44. The AI must never choose whose data it sees
+- **Problem:** Tools in many MCP examples take a `userId`. A model (or a prompt-injected bank description) could pass someone else's id.
+- **What we did:** no tool has a user id argument. The user is fixed when the connection is made (from login) and every tool call
+  runs inside that user's data scope. A test passes a made-up `userId` and shows other users' data is never returned.
+
+### 45. Only offer tools a role may use
+- Instead of letting a viewer call `detect_anomalies` and getting "forbidden", the tool is **not registered** for roles without the
+  permission. It doesn't appear in the list and calling it fails as "not found". Less to attack, less to confuse the AI.
+
+### 46. Data scope silently lost (found by a test)
+- **Problem:** A test checking "Bob can't see Alice's approval" passed wrongly. `runWithTenant(..., () => Model.findById(x))` returns a
+  *query that has not run yet*; it ran after leaving the user scope, so it was unfiltered.
+- **Lesson:** inside a scope, always `await` the query (`async () => await Model.findById(x)`). The real tools do this because
+  they are `async` functions; only the test helper was wrong. Worth remembering for anyone writing new code.
+
+### 47. A report can't be "saved by the AI"
+- `save_analysis` does not take the report's numbers. The server **rebuilds** the report itself, stores it as a *draft*, and creates an
+  approval bound to a hash of that exact content. The draft disappears after an hour unless the user approves it in the app.
+
+### 48. Validation lost when passing `.shape`
+- Zod `refine()` rules (start date must not be after end date, max 10 years) live on the whole schema, not on `.shape`. We pass the
+  whole schema to the MCP SDK so these rules still run, and a test sends bad ranges to prove it.
+
+### 49. Anomalies with too little history
+- A "6x larger than normal" flag means nothing if there are only 3 earlier expenses. Categories with fewer than 7 expenses are
+  **skipped and reported as skipped** rather than guessed. Two methods (z-score and IQR) are used because z-score alone is
+  distorted by the very outlier it is looking for, so each expense is compared with all the *others* in its category.
+
+### 50. stdio vs logs
+- With stdio MCP, stdout *is* the protocol. A single `console.log` would corrupt it. In stdio mode the logger writes JSON to stderr
+  and `console.log` is redirected to stderr.
+
+### 51. Stateless HTTP
+- The HTTP endpoint (`POST /api/v1/mcp`) builds a new server per request for the logged-in user and discards it. Trade-off: no
+  server-initiated streaming, but no sessions to steal and nothing shared between users, which fits a free-tier, multi-user host.

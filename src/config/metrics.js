@@ -148,6 +148,22 @@ const statementDuplicates = new client.Counter({
     registers: [register],
 });
 
+// ─── MCP / agent metrics — labels are fixed sets (tool names, outcomes) ───────
+const mcpToolCalls = new client.Counter({
+    name: 'arthagrid_mcp_tool_calls_total',
+    help: 'MCP tool calls by tool and outcome',
+    labelNames: ['tool', 'outcome'], // outcome: ok | error | invalid
+    registers: [register],
+});
+const mcpToolDuration = new client.Histogram({
+    name: 'arthagrid_mcp_tool_duration_seconds',
+    help: 'MCP tool execution time',
+    labelNames: ['tool'],
+    buckets: [0.01, 0.05, 0.1, 0.5, 1, 2, 5, 10],
+    registers: [register],
+});
+
 module.exports = {
+    mcpToolCalls, mcpToolDuration,
     statementUploads, statementProcessingDuration, statementImports, statementDuplicates,
     geminiRequests, geminiQuotaErrors, geminiTokens, register, metricsMiddleware, getHttpSummary, estimateQuantile };
