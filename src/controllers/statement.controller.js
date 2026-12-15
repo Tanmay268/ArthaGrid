@@ -1,7 +1,7 @@
 const service = require('../modules/statements/services/statement.service');
 
 const upload = async (req, res) => {
-    const { statement, alreadyUploaded } = await service.createFromUpload(req.user, req.file);
+    const { statement, alreadyUploaded } = await service.createFromUpload(req.user, req.file, { aiConsent: req.body?.aiConsent === 'true' });
     res.status(202).json({
         success: true,
         message: 'Upload received. Processing has started.',

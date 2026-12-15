@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { tenantModel } = require('../config/tenant');
 const ownerScope = require('../config/ownerScope');
+const ledgerKinds = require('../config/ledgerKinds');
 
 const TRANSACTION_TYPES = ['income', 'expense'];
 
@@ -50,6 +51,22 @@ const transactionSchema = new mongoose.Schema(
             maxLength: [500, 'Description cannot exceed 500 characters'],
             default: '',
         },
+        // ── Provenance (ArthaGrid 2.0): where did this record come from? ──────
+        // Manual entries keep the defaults, so nothing about them changes.
+        source: { type: String, enum: ['manual', 'bank_statement', 'system_generated'], default: 'manual' },
+        // regular = normal income/expense. transfer = money moved between the
+        // user's own accounts (kept visible, but NOT counted as income/expense).
+        // refund = money coming back for an earlier expense (netted against expenses).
+        kind: { type: String, enum: ['regular', 'transfer', 'refund'], default: 'regular' },
+        isTransfer: { type: Boolean, default: false },
+        transferGroupId: { type: String, default: null },
+        statementImportId: { type: mongoose.Schema.Types.ObjectId, ref: 'StatementImport', default: null },
+        sourceTransactionReference: { type: String, default: null },
+        accountIdentifier: { type: String, default: null }, // masked, e.g. XXXX6789
+        fingerprint: { type: String, default: null },
+        importedAt: { type: Date, default: null },
+        categorySource: { type: String, enum: ['rule', 'merchant_map', 'user', 'classifier', 'gemini', 'manual', null], default: null },
+        reviewStatus: { type: String, enum: ['approved', 'needs_review', null], default: null },
         createdBy: {
             type: mongoose.Schema.Types.ObjectId,
             ref: 'User',
@@ -87,6 +104,14 @@ transactionSchema.index({ date: -1 });  // -1 means descending(i.e latest first)
 transactionSchema.index({ type: 1, category: 1 });
 transactionSchema.index({ createdBy: 1, date: -1 });
 transactionSchema.index({ merchant: 1 });  // used by recurring-expense detection
+// A statement can be imported again (or overlap another) without creating
+// the same transaction twice. Partial: manual entries have no fingerprint.
+transactionSchema.index(
+  { createdBy: 1, fingerprint: 1 },
+  { unique: true, partialFilterExpression: { fingerprint: { $type: 'string' } } }
+);
+transactionSchema.index({ createdBy: 1, statementImportId: 1 });
+transactionSchema.index({ createdBy: 1, sourceTransactionReference: 1 }, { sparse: true });
 
 //Global query middleware — auto-exclude soft-deleted records
 // This runs before every find, findOne, findOneAndUpdate etc.
@@ -97,6 +122,8 @@ transactionSchema.pre(/^find/, function () {
 // Every query on this model is automatically limited to the signed-in user's
 // own rows (decisions.md #28) — see config/ownerScope.js.
 transactionSchema.plugin(ownerScope);
+// Analytics (aggregations) skip transfers and net refunds against expenses — see config/ledgerKinds.js.
+transactionSchema.plugin(ledgerKinds);
 
 //convert schema to working model to enable CRUD operations
 const Transaction = tenantModel('Transaction', transactionSchema);

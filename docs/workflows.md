@@ -92,3 +92,74 @@ sequenceDiagram
   U->>API: GET /statements/:id/status (polling)
   API-->>U: real stage names and times
 ```
+
+---
+
+## W4. After extraction: the intelligence steps  *(Phase 4)*
+
+1. **Reconcile balances** — check each row's running balance; flag rows that do not follow; fill a missing debit/credit only if the balance proves it.
+2. **Categorise** — your learned merchants → rules → on-server classifier → Gemini (only with consent) → otherwise left blank for you.
+3. **Recurring** — same merchant, steady amount, regular spacing (this statement + your ledger) → marked recurring.
+4. **Check duplicates** — fingerprint / reference / similarity against your own ledger.
+5. **Prepare preview** — compute "needs review" and the summary numbers; rows that cannot be imported yet (no direction/date) are unselected.
+6. Status becomes `awaiting_confirmation`. If any step fails it is skipped and noted; the user can still review by hand.
+
+```mermaid
+flowchart TD
+  X[Extracted rows] --> R[1 Reconcile balances]
+  R --> C[2 Categorise]
+  C --> RC[3 Recurring]
+  RC --> D[4 Duplicate check]
+  D --> P[5 Prepare preview]
+  P --> A[awaiting_confirmation]
+  R -. step fails .-> C
+  C -. step fails .-> RC
+```
+
+## W5. Categorising one transaction  *(Phase 4)*
+
+```mermaid
+flowchart TD
+  T[Transaction text + direction] --> M{Your earlier choice for this merchant?}
+  M -->|yes| M1[Use it - source merchant_map]
+  M -->|no| RU{Keyword rule matches?}
+  RU -->|yes| RU1[Use it - source rule. Transfer / refund / category]
+  RU -->|no| CL{Classifier knows a whole word and score >= 0.7?}
+  CL -->|yes| CL1[Use it - source classifier]
+  CL -->|no| AI{Consent given and AI available?}
+  AI -->|yes| G[Send REDACTED text only to Gemini]
+  G --> V{Valid per schema and direction?}
+  V -->|yes| G1[Use it, always flagged for review]
+  V -->|no| U[Leave uncategorised]
+  AI -->|no| U
+```
+
+## W6. Duplicate detection  *(Phase 4)*
+
+```mermaid
+flowchart TD
+  R[Staged row] --> F{Same fingerprint in your ledger?}
+  F -->|yes, same file or manual| E[exact]
+  F -->|yes, earlier other statement| O[overlap]
+  F -->|no| RF{Same bank reference and amount?}
+  RF -->|yes| E
+  RF -->|no| S{Same direction + amount, date within 2 days, similar text?}
+  S -->|yes| PR[probable - needs review]
+  S -->|no| N[new]
+  E --> H[Unselected by default]
+  O --> H
+  PR --> H
+```
+
+## W7. Balance reconciliation  *(Phase 4)*
+
+1. Need at least two rows with balances, otherwise the result is "unavailable" (not "failed").
+2. Count which direction the statement runs (oldest-first or newest-first) by how many neighbouring pairs fit.
+3. Walk in date order: `previous + credit − debit` must equal this balance. Mismatching rows are flagged.
+4. Check the first row against the opening balance and the last against the closing balance when known.
+5. Result: `passed`, `partial` (some rows off) or `failed`. Amounts are never modified.
+
+## W8. Transfers and refunds in analytics  *(Phase 4)*
+
+Every aggregation on the ledger passes through one plugin (`config/ledgerKinds.js`):
+transfers are removed; refund rows are turned into negative expenses. List screens and the running balance are unaffected, so the user still sees everything.

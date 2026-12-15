@@ -126,7 +126,7 @@ const processStatement = async ({ importId, userId, filePath, fileType }) => {
 
 // ─── Upload ────────────────────────────────────────────────────────────────
 
-const createFromUpload = async (user, file) => {
+const createFromUpload = async (user, file, { aiConsent = false } = {}) => {
     if (process.env.STATEMENT_IMPORT_ENABLED === 'false') {
         await removeFile(file?.path);
         throw ApiError.serviceUnavailable('Statement import is turned off on this server.');
@@ -149,6 +149,7 @@ const createFromUpload = async (user, file) => {
     const doc = await StatementImport.create({
         userId: user._id, originalFilename: displayName(file.originalname), fileType, fileSize: file.size,
         contentHash, processingStatus: 'validating',
+        aiConsent: { given: Boolean(aiConsent), at: aiConsent ? new Date() : undefined },
         stages: [{ name: 'validating', status: 'done', startedAt: new Date(), finishedAt: new Date() }],
     });
     metrics.statementUploads.inc({ file_type: fileType, outcome: 'accepted' });

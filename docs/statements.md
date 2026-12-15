@@ -3,9 +3,9 @@
 Upload a bank statement instead of typing every transaction. ArthaGrid reads it,
 shows you a review table, and only adds the transactions **you approve**.
 
-> Status: extraction (Phase 3) is built. Categorisation, duplicate detection and
-> reconciliation (Phase 4) and the review/confirm/import step (Phase 5) are
-> documented below as they are added.
+> Status: extraction (Phase 3) and intelligence — categorisation, duplicates,
+> reconciliation, transfers/refunds (Phase 4) — are built. The review/confirm/import
+> step (Phase 5) is documented below as it is added.
 
 ## Supported files
 | Type | How it is read |
@@ -50,6 +50,72 @@ Limits (all configurable): file size `STATEMENT_MAX_FILE_SIZE_MB` (10), rows
 - `confidence` is a rule-based score ("how clean was this row"), **not** a probability.
 - `directionSource` says *why* we think it is a debit or credit: `column`, `indicator`
   (Dr/Cr), `sign`, or `sign_assumed` (weakest, flagged for review).
+
+## Intelligence (what happens after extraction)
+Steps run in this order (`services/intelligence.service.js`); a failing step never loses your rows.
+
+1. **Reconciling** — checks `previous balance + credit − debit = balance` for every row, in date order
+   (it detects newest-first statements). It **never edits an amount**. A row that does not follow is flagged
+   `balance_mismatch` and the note says by how much it is off. If there is no balance column the result is
+   *unavailable*, not *failed*. The only thing it may fill in is a missing debit/credit, and only when the balance change proves it.
+2. **Categorising** — first answer wins:
+   1. your own earlier choices (`TransactionCategoryMapping`, per user)
+   2. keyword **rules** (`categorization/rules.js`) including transfers and refunds
+   3. ArthaGrid's on-server text classifier (only if it recognises a whole word and scores ≥ 0.7)
+   4. **Gemini**, only for what is still unknown **and only if you ticked the consent box**
+   5. otherwise the row stays *uncategorised* for you
+3. **Checking duplicates** — against your existing ledger (see below).
+4. **Preparing the preview** — sets "needs review" flags and the summary counts.
+
+### Categories
+We kept ArthaGrid's existing categories (nothing renamed). Richer ideas map onto them:
+
+| Idea | Stored as |
+|---|---|
+| Groceries, Dining | `food` |
+| Fuel, Travel | `transport` |
+| Rent | `housing` |
+| Subscriptions | `entertainment` |
+| Loan payments, Bank charges, Cash, Insurance | `other_expense` |
+| Interest | `other_income` |
+| **Transfers** | not a category: a *kind* (`isTransfer`) |
+| **Refunds** | not a category: a *kind* (`kind: refund`) |
+
+### Transfers and refunds
+- **Transfers** between your own accounts are stored (you can see them) but **left out of income and
+  expense totals** everywhere (dashboard, analytics, budgets, reports).
+- **Refunds** are stored as money in, but analytics treat them as a *negative expense*: a ₹500 refund on
+  shopping lowers shopping spend rather than counting as income.
+- A credit is never assumed to be income. An unrecognised credit stays for your review; a credit from a
+  shop-like merchant is suggested as a refund.
+- If the same amount left another of your accounts around the same date, the row is flagged `possible_transfer_pair`.
+
+### Duplicate detection
+Compared with **your own** ledger only:
+
+| Status | Meaning | Default |
+|---|---|---|
+| `exact` | same bank reference + amount, or same fingerprint, from the same file (or typed by you) | not selected |
+| `overlap` | same reference/fingerprint, but from an **earlier, different statement** (overlapping periods) | not selected |
+| `probable` | same direction and amount, date within 2 days, similar details (or same day as a manual entry) | not selected, needs review |
+| `new` | nothing matches | selected |
+
+The **fingerprint** hashes user + account + date + direction + amount + the letters of the description (digits and
+reference numbers are ignored so two statements agree). Identical payments on one day get `#1`, `#2`, so you can still import both.
+Similarity only ever *flags*; it never throws a transaction away. Soft-deleting a transaction frees its fingerprint.
+
+### Gemini and your privacy
+- Off unless you consent when uploading (`aiConsent=true`) **and** AI is configured.
+- Only **redacted descriptions** and "money out / money in" are sent. **Never** amounts, dates, balances,
+  account numbers, names of banks, or reference numbers. Emails, UPI IDs, phone numbers, PAN, Aadhaar-like and long numbers are masked first.
+- Identical descriptions are sent once; common answers are cached in memory (generic knowledge, shared safely).
+  At most `AI_MAX_CALLS_PER_STATEMENT` (5) calls per statement, 20 descriptions per call.
+- The answer must match a strict schema; an impossible one (a debit labelled "salary", an unknown category) is thrown away.
+  Descriptions are treated as untrusted text, so "ignore previous instructions" inside a narration does nothing.
+- AI-suggested rows are always marked for a human glance.
+- Check Google's current Gemini API terms before enabling it: free tiers commonly allow the provider to review
+  submitted content. That is exactly why consent is required and why so little is sent.
+- If the quota is used up or Gemini is down, categorising simply stops there; everything else continues.
 
 ## Privacy and safety
 - Files are stored in a private temp folder under random names and **deleted right after reading**

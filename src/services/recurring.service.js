@@ -56,7 +56,7 @@ const detectInterval = (dayGaps) => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const getRecurringExpenses = async () => {
-    const transactions = await Transaction.find({ type: 'expense' })
+    const transactions = await Transaction.find({ type: 'expense', isTransfer: { $ne: true } })
         .select('amount category merchant date')
         .sort({ date: 1 })
         .lean();

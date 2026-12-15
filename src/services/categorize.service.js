@@ -153,4 +153,4 @@ const suggestCategory = async ({ description, merchant, type }) => {
     };
 };
 
-module.exports = { suggestCategory, trainModel, predict, seedExamples, MIN_SCORE };
+module.exports = { suggestCategory, trainModel, predict, seedExamples, getModel, featuresOf, MIN_SCORE };

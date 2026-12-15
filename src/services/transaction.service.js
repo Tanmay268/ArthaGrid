@@ -130,7 +130,8 @@ const deleteTransaction = async (id, userId) => {
   // use updateOne with $set to set isDeleted without triggering it
   const result = await Transaction.findByIdAndUpdate(
     id,
-    { $set: { isDeleted: true, deletedAt: new Date(), deletedBy: userId } },
+    // fingerprint is released so the same statement line can be imported again later
+    { $set: { isDeleted: true, deletedAt: new Date(), deletedBy: userId }, $unset: { fingerprint: '' } },
     { returnDocument: 'after' }
   );
 

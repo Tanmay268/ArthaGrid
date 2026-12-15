@@ -204,3 +204,69 @@ What we did → What to remember.**
 - Our fixtures imitate the column names of common Indian banks but are synthetic. To limit the
   damage of an unknown layout: unknown headers → fallback → every row flagged "needs review", and the
   direction (debit/credit) is left empty rather than guessed.
+
+---
+
+## Phase 4 — Making sense of the transactions
+
+### 28. The "smart" classifier was confidently wrong
+- **Problem:** ArthaGrid already had a small text classifier. On a person's name ("priya sharma")
+  it answered "healthcare, 86% sure" from letter fragments alone. In a statement, that would
+  quietly mislabel every UPI payment to a person.
+- **What we did:** For statements the classifier is only trusted if it recognises at least one *whole word*
+  and scores 0.7+. Everything else is left for rules, Gemini (with consent) or the user.
+- **Lesson:** a model's confidence number is not a probability. Check how it behaves on junk input.
+
+### 29. Transfers and refunds would have corrupted the dashboard
+- **Problem:** The ledger only knows "income" and "expense". Moving ₹5,000 between your own
+  accounts would show as ₹5,000 earned *and* ₹5,000 spent; a refund would look like income.
+- **What we did:** Two small fields (`isTransfer`, `kind`) and one plugin that fixes **every** aggregation
+  in one place: transfers are excluded, refunds are counted as negative expenses. Lists still show everything.
+- **Trade-off:** the older `find()`-based analytics (anomalies, recurring) needed a one-line filter each; a
+  new find-based report must remember it too (documented in `ledgerKinds.js`).
+
+### 30. Two identical payments on one day are not duplicates
+- **Problem:** Two ₹100 coffees on the same day have identical date, amount and text. A naive
+  fingerprint would call the second a duplicate and drop a real transaction.
+- **What we did:** Identical fingerprints get an occurrence number (`#1`, `#2`). A unique index on
+  (user, fingerprint) still makes re-importing safe.
+- **Known weakness:** if two overlapping statements split the same day differently, the numbering can disagree.
+  That falls back to "probable duplicate", which a human decides.
+
+### 31. "Looks similar" must never delete anything
+- Similarity only produces a *probable* label and unticks the row; the user decides. Exact matches (same
+  reference/fingerprint) are also only unticked, not deleted, so the user can override.
+- The first similarity test missed an obvious pair because the word "UPI" appears in every
+  description. We now ignore "how the money moved" words (UPI, NEFT, payment…) when comparing.
+
+### 32. A soft-deleted transaction blocked re-importing
+- **Problem:** Deleting a transaction only hides it, so its fingerprint still occupied the unique index and
+  the same statement line could never be imported again.
+- **What we did:** Deleting a transaction releases its fingerprint.
+
+### 33. Balance checks that "fix" numbers would be dangerous
+- Reconciliation only **flags** (with a human sentence: "Row 4 is off by ₹250.00"). It never changes an
+  amount. The one thing it may fill in is a missing debit/credit, only when the balance change proves it.
+- Statements sometimes list the newest transaction first; we count which direction fits better instead of assuming.
+- No balance column = "unavailable", not "failed" (a missing column is not an error).
+
+### 34. Keeping Gemini on a short leash
+- **Problem:** statement text is untrusted input going into an AI prompt (prompt injection), and the
+  answer feeds financial data.
+- **What we did:** only redacted text + direction are sent (no amounts, dates, balances, accounts); the prompt says
+  descriptions are data not instructions; answers must match a strict schema **and** make sense for the direction
+  (a debit can't become "salary"); results are applied only to rows with no category; every AI row is flagged for a human glance.
+  We test this with a "compromised model" that obeys an injected instruction: it is rejected and the amount stays untouched.
+- **Cost control (free tier):** identical descriptions are sent once, answers are cached, max 5 calls and 20 descriptions per call per statement.
+- **Trade-off:** cached answers are shared between users. That is safe only because the cache key is redacted,
+  generic text ("swiggy" → food), never user-specific financial data.
+
+### 35. An optional step must not break the whole upload
+- Each intelligence step is wrapped: if it fails (database hiccup, AI quota) it is marked failed in the
+  progress list and the next step runs. Tests cover quota exhaustion and invalid AI output: the statement still reaches review.
+
+### 36. Category richness vs. the existing model
+- The spec lists categories like Groceries, Fuel, Subscriptions, Rent. The app has 14 fixed categories used
+  by budgets, charts and validators. **Decision:** don't rename or add categories (that would ripple through
+  everything); map the richer ideas onto the existing ones (table in `docs/statements.md`).
+- **Trade-off:** less detail in charts (groceries and restaurants are both "food"); can be revisited by extending the enum.

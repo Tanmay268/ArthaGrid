@@ -19,7 +19,7 @@ const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 // ─────────────────────────────────────────────────────────────────────────────
 
 const scoreTransaction = async (category, amount, excludeId = null) => {
-    const query = { category, type: 'expense' };
+    const query = { category, type: 'expense', isTransfer: { $ne: true } };
     if (excludeId) query._id = { $ne: excludeId };
 
     const rows = await Transaction.find(query).select('amount').lean();
@@ -45,11 +45,11 @@ const scoreTransaction = async (category, amount, excludeId = null) => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const getAnomalies = async () => {
-    const categories = await Transaction.distinct('category', { type: 'expense', isDeleted: { $ne: true } });
+    const categories = await Transaction.distinct('category', { type: 'expense', isTransfer: { $ne: true }, isDeleted: { $ne: true } });
     const flagged = [];
 
     for (const category of categories) {
-        const transactions = await Transaction.find({ category, type: 'expense' })
+        const transactions = await Transaction.find({ category, type: 'expense', isTransfer: { $ne: true } })
             .select('amount category merchant date description')
             .lean();
 

@@ -29,7 +29,7 @@ const rowSchema = new mongoose.Schema({
     flags: [String],
 
     // Filled in by the intelligence steps
-    entryType: { type: String, enum: ['income', 'expense', 'transfer', null], default: null },
+    entryType: { type: String, enum: ['income', 'expense', 'transfer', 'refund', null], default: null },
     category: { type: String, default: null },
     categorySource: { type: String, enum: ['rule', 'merchant_map', 'user', 'classifier', 'gemini', null], default: null },
     categoryConfidence: { type: Number, default: null },
