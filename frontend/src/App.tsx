@@ -22,6 +22,10 @@ const InsightsPage = lazy(() => import('@/pages/insights/InsightsPage').then((m)
 const CopilotPage = lazy(() => import('@/pages/copilot/CopilotPage').then((m) => ({ default: m.CopilotPage })));
 const TransactionsPage = lazy(() => import('@/pages/transactions/TransactionsPage').then((m) => ({ default: m.TransactionsPage })));
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const StatementsPage = lazy(() => import('@/pages/statements/StatementsPage').then((m) => ({ default: m.StatementsPage })));
+const StatementReviewPage = lazy(() => import('@/pages/statements/StatementReviewPage').then((m) => ({ default: m.StatementReviewPage })));
+const AnalystPage = lazy(() => import('@/pages/ai/AnalystPage').then((m) => ({ default: m.AnalystPage })));
+const ReportsPage = lazy(() => import('@/pages/ai/ReportsPage').then((m) => ({ default: m.ReportsPage })));
 const AdminPage = lazy(() => import('@/pages/admin/AdminPage').then((m) => ({ default: m.AdminPage })));
 
 // The access token only lives in memory (see authStore.ts), so a full page
@@ -72,6 +76,10 @@ export function App() {
               <Route element={<AppLayout />}>
                 <Route index element={<OverviewPage />} />
                 <Route path="budgets" element={<BudgetsPage />} />
+                <Route path="statements" element={<StatementsPage />} />
+                <Route path="statements/:id" element={<StatementReviewPage />} />
+                <Route path="analyst" element={<AnalystPage />} />
+                <Route path="reports" element={<ReportsPage />} />
                 <Route path="transactions" element={<TransactionsPage />} />
                 <Route path="settings" element={<SettingsPage />} />
 

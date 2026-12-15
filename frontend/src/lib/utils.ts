@@ -30,3 +30,8 @@ export function errorMessage(err: unknown, fallback = 'Something went wrong. Ple
 export function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
+
+// Statement amounts travel as integer paise so they stay exact; show them as rupees.
+export function formatPaise(paise: number | null | undefined): string {
+  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2 }).format((paise ?? 0) / 100);
+}

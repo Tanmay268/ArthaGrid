@@ -395,3 +395,27 @@ What we did → What to remember.**
 ### 59. Not tested live
 - The tool-calling loop talks to Gemini's real function-calling API, which needs a key. It is tested with a fake model that follows the same interface.
   Run `npm run ai:check` with your own key to try the real thing.
+
+---
+
+## Phase 9: Frontend
+
+### 60. Reusing the design, adding three screens
+- New pages (Statements, Statement review, AI Analyst, Reports) only use the existing Card, Button, Badge, Dialog, Table and state components,
+  the same spacing and the same lazy-loading pattern, so the app still looks like one product and the first page load stays small.
+
+### 61. Honest progress, not a fake spinner
+- Processing runs in the background. The review page polls the real status and shows the real stage names ("Checking balances", "Looking for duplicates").
+  It stops polling when the server says it is finished, so it does not waste free-tier requests.
+
+### 62. File upload through a JSON-only API helper
+- The shared `api` helper always set `Content-Type: application/json`, which breaks file uploads (the browser must set the multipart boundary itself).
+  The helper now skips that header when the body is `FormData`, and the other pages are unaffected.
+
+### 63. Consent that is easy to see and easy to refuse
+- AI is off by default on both screens. The checkbox says what is sent ("totals, categories and dates, never descriptions") in plain words, is
+  remembered in the browser, and is disabled with an explanation when the server has no AI key.
+
+### 64. What was and was not verified here
+- Verified: the TypeScript compiler passes and a production build succeeds; the backend endpoints these screens call are covered by automated tests.
+- **Not verified:** the screens have not been clicked through in a real browser in this environment. Please try the upload -> review -> import path and the AI Analyst once.

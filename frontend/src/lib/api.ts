@@ -61,7 +61,8 @@ async function request<T>(path: string, init: RequestInit = {}, allowRetry = tru
     ...init,
     credentials: 'include',
     headers: {
-      'Content-Type': 'application/json',
+      // A FormData body needs the browser to set its own multipart boundary.
+      ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
       // Required by the backend's CSRF guard whenever the refresh cookie is the
       // token source (logout, as well as refresh).
       'X-ArthaGrid-Client': 'web',
@@ -96,6 +97,7 @@ export const api = {
   post: <T>(path: string, body?: unknown) => request<T>(path, { method: 'POST', body: JSON.stringify(body ?? {}) }),
   patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body: JSON.stringify(body ?? {}) }),
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  upload: <T>(path: string, form: FormData) => request<T>(path, { method: 'POST', body: form }),
 };
 
 export { refreshAccessToken };

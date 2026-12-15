@@ -288,3 +288,25 @@ flowchart LR
   M --> B[Pick lowest average miss]
   B --> F[Project N months + 80% range + caveats]
 ```
+
+## W16. Uploading and importing a statement in the app  *(Phase 9)*
+
+```mermaid
+flowchart TD
+  A[Statements page: choose file, optional AI consent] --> B[POST /statements/upload -> 202]
+  B --> C[Review page polls /status every 1.5 s and shows the real stages]
+  C -->|failed| F[Plain-language reason + back link]
+  C -->|finished| D[Preview: counts, balance check, rows]
+  D --> E[User edits categories, ticks/unticks rows]
+  E --> G[Review import -> POST /import-approval]
+  G --> H[Dialog shows exactly what will be added]
+  H -->|Cancel| D
+  H -->|Import now| I[POST /confirm-import with approvalId]
+  I --> J[Every cached number in the app is refreshed]
+```
+The same approval rules as W10 apply. If the user changes a row after opening the dialog, the old approval no longer matches and the server refuses it.
+
+## W17. Approving an AI report in the app  *(Phase 9)*
+1. The AI Analyst answer shows an amber box "The assistant prepared a report draft".
+2. **Approve and save** calls `POST /ai/approvals/:id {approve}`. **Discard** deletes the draft.
+3. Saved reports appear under *Reports*, where the full numbers and the list of data limits can be read.
