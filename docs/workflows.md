@@ -246,3 +246,45 @@ suggestions. It cannot write transactions, import statements, approve anything, 
 2. The server recomputes the report and stores a **draft** (expires in 1 hour) plus an approval bound to the draft's hash.
 3. The app shows "Save this report?". Only the user's click, through the logged-in API, can approve it.
 4. Not approved in time: the draft is deleted automatically.
+
+## W13. An AI Analyst request  *(Phases 6-7)*
+
+```mermaid
+flowchart TD
+  U[User asks a question + consent choice] --> V[Validate: 2-1000 chars, logged in, rate limit]
+  V --> E[Create execution record]
+  E --> R[Supervisor: classify intent + date range in plain code]
+  R -->|recognised| P[Plan tools for the right agent]
+  R -->|unrecognised| L{AI allowed?}
+  P --> T[Run tools via MCP: allow-list, validation, user scope]
+  L -->|yes| LOOP[Gemini picks read-only tools, max 4 steps]
+  L -->|no| HELP[Run summary + help text]
+  LOOP --> T
+  T --> C{User consented AND AI available?}
+  C -->|no| D[Plain-code answer from results]
+  C -->|yes| X[Gemini explains sanitized results]
+  X -->|quota / error / timeout| D
+  X --> N{Every amount found in the results?}
+  N -->|no| D
+  N -->|yes| A[Use AI answer]
+  D --> S[Save conversation + trace, update metrics]
+  A --> S
+  S --> O[Reply: answer, mode, agents, data cards, pending approval]
+```
+
+## W14. Quota exhausted  *(Phase 6)*
+1. Gemini replies "daily quota exceeded". The provider starts a 15-minute cool-down so we stop asking.
+2. The orchestrator records `fallbackReason: quota` and answers from the computed results.
+3. The user sees: "The free AI quota is used up for now. This answer was built directly from your data."
+4. The numbers are identical either way, because the AI never produced them.
+
+## W15. Forecast  *(Phase 8)*
+```mermaid
+flowchart LR
+  H[Last up to 12 complete months] --> Z[Trim months before the first data]
+  Z --> Q{3+ months?}
+  Q -->|no| NO[Say more history is needed]
+  Q -->|yes| M[Replay history with 4 methods]
+  M --> B[Pick lowest average miss]
+  B --> F[Project N months + 80% range + caveats]
+```

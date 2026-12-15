@@ -26,6 +26,7 @@ Server name: `arthagrid-mcp-server`. Code: `src/modules/mcp/`. All numbers come 
 | `get_transaction_details` | Filtered list, max 50 per call |
 | `detect_anomalies` | z-score + IQR outliers with evidence and a "not fraud" caveat |
 | `calculate_financial_ratios` | Savings rate, expense/income, MoM growth, concentration |
+| `forecast_spending` | 1-12 month projection; 4 methods, best chosen by backtest; range + caveats; needs 3+ months |
 | `generate_financial_report` | Full deterministic report (not saved) |
 | `save_analysis` | Draft + approval request; user must approve |
 | `get_imported_statements` | Recent statement uploads |

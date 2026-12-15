@@ -163,7 +163,28 @@ const mcpToolDuration = new client.Histogram({
     registers: [register],
 });
 
+const agentRequests = new client.Counter({
+    name: 'arthagrid_agent_requests_total',
+    help: 'AI analyst requests by intent, mode and outcome',
+    labelNames: ['intent', 'mode', 'outcome'], // mode: ai | deterministic; outcome: ok | failed
+    registers: [register],
+});
+const agentExecutionDuration = new client.Histogram({
+    name: 'arthagrid_agent_execution_duration_seconds',
+    help: 'End-to-end time of an AI analyst request',
+    labelNames: ['mode'],
+    buckets: [0.05, 0.25, 0.5, 1, 2, 5, 10, 20, 40],
+    registers: [register],
+});
+const agentErrors = new client.Counter({
+    name: 'arthagrid_agent_errors_total',
+    help: 'Reasons AI was not used or a request failed',
+    labelNames: ['reason'], // quota | rate_limited | unavailable | invalid_output | unverified_numbers | tool_error | disabled | no_consent | internal
+    registers: [register],
+});
+
 module.exports = {
+    agentRequests, agentExecutionDuration, agentErrors,
     mcpToolCalls, mcpToolDuration,
     statementUploads, statementProcessingDuration, statementImports, statementDuplicates,
     geminiRequests, geminiQuotaErrors, geminiTokens, register, metricsMiddleware, getHttpSummary, estimateQuantile };

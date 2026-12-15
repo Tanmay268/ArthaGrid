@@ -33,7 +33,7 @@ describe('MCP server', () => {
     test('discovers tools, resources and prompts', async () => {
         const { tools } = await ca.client.listTools();
         expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(['get_financial_summary', 'detect_anomalies', 'save_analysis', 'categorize_transactions']));
-        expect(tools).toHaveLength(12);
+        expect(tools).toHaveLength(13);
         expect((await ca.client.listResources()).resources.length).toBeGreaterThanOrEqual(5);
         expect((await ca.client.listResourceTemplates()).resourceTemplates).toHaveLength(2);
         expect((await ca.client.listPrompts()).prompts).toHaveLength(7);
@@ -148,7 +148,7 @@ describe('MCP over HTTP', () => {
         const u = await createUserWithToken({ role: 'analyst' });
         await seed(u.user._id, [{ amount: 42, date: new Date('2025-03-02T00:00:00Z') }]);
         const list = parse(await rpc(u.token, { jsonrpc: '2.0', id: 1, method: 'tools/list' }));
-        expect(list.result.tools.length).toBe(12);
+        expect(list.result.tools.length).toBe(13);
         const out = parse(await rpc(u.token, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_financial_summary', arguments: { startDate: '2025-03-01', endDate: '2025-03-31' } } }));
         expect(JSON.parse(out.result.content[0].text).totalExpenses).toBe(42);
     });

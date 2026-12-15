@@ -81,6 +81,13 @@ const tools = [
         run: (a) => engine.ratios(a),
     },
     {
+        name: 'forecast_spending', permission: 'read:analytics', annotations: READ,
+        title: 'Forecast spending or income',
+        description: 'Projects the next 1-12 months from past complete months using moving average, weighted moving average, exponential smoothing and linear regression. The best method is picked by backtesting. Returns an approximate range and caveats; needs at least 3 months of data.',
+        input: z.object({ horizonMonths: z.number().int().min(1).max(12).default(3), metric: z.enum(['expenses', 'income']).default('expenses'), method: z.enum(['auto', 'moving_average', 'weighted_moving_average', 'exponential_smoothing', 'linear_regression']).default('auto') }),
+        run: (a) => engine.forecast(a),
+    },
+    {
         name: 'generate_financial_report', permission: 'read:analytics', annotations: READ,
         title: 'Generate a financial report (not saved)',
         description: 'Builds a full deterministic report for a period: overview, ratios, trends, anomalies, recurring payments, evidence-backed observations and data limitations. Nothing is saved.',

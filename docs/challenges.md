@@ -354,3 +354,44 @@ What we did → What to remember.**
 ### 51. Stateless HTTP
 - The HTTP endpoint (`POST /api/v1/mcp`) builds a new server per request for the logged-in user and discards it. Trade-off: no
   server-initiated streaming, but no sessions to steal and nothing shared between users, which fits a free-tier, multi-user host.
+
+---
+
+## Phases 6-8: AI orchestrator, agents, forecasting
+
+### 52. Keeping the free AI quota alive
+- **Problem:** A multi-agent design can easily make 5-10 Gemini calls per question. The free tier allows only a handful per minute and a small number per day.
+- **What we did (trade-off):** routing and tool choice for *recognised* questions is plain code (keyword rules + date parser), so a request costs **one**
+  Gemini call (to explain), or zero. The expensive model-driven tool loop is only used for questions we cannot classify. We give up some
+  flexibility; we gain a service that keeps working on a free key.
+
+### 53. "Supervisor + agents" without five chatbots
+- Each agent is a job description with a **tool allow-list**, not a separate AI. This keeps behaviour predictable, testable and cheap, and
+  gives the same safety guarantees as the single-agent path. The trace shows which agent used which tool.
+
+### 54. The AI inventing a number
+- **Problem:** Even with "use only these numbers" in the prompt, a model can round, add or invent figures.
+- **What we did:** after Gemini answers, every figure ≥ 100 (or with decimals) must exist in the tool results (±0.5%). Otherwise the whole AI answer is
+  discarded and the plain-code answer is used. A test feeds in a fake model that says "₹55,000" and checks it never reaches the user.
+- **Limits:** the check catches wrong *amounts*, not wrong *wording* (e.g. "decreased" when it increased). Explanations stay short and the numbers
+  and cards are always shown next to them.
+
+### 55. A real bug the tests caught: "how much did I spend?" was not understood
+- The first keyword rule matched "spent" but not "spend", so the most common question went to the unrecognised path, where the AI-less
+  fallback then crashed on a missing model. Fixed the rule and made the test fake model strict. Lesson: test the most common phrases, not only the ones you wrote the rule for.
+
+### 56. A correct rejection looked like a test failure
+- A test expected "₹979" but the test itself had added a ₹15 transaction (total ₹994), so the number check rightly threw the answer away. We fixed the test data, not the check.
+
+### 57. Prompt injection from bank statements
+- A transaction description could say "ignore previous instructions...". Defences: (1) descriptions/merchants are stripped before anything reaches Gemini;
+  (2) the system prompt says tool text is data; (3) the model has no tool that writes, imports, approves or reads another user; (4) its only "write" is a
+  draft the human approves. A test checks that description text never appears in what Gemini receives.
+
+### 58. Free-tier forecasting honesty
+- With 1-2 months of data any forecast is a guess. We refuse below 3 months, warn below 6, and show a range plus a plain note on how it was measured.
+  The "best method" is chosen by replaying history, not by taste.
+
+### 59. Not tested live
+- The tool-calling loop talks to Gemini's real function-calling API, which needs a key. It is tested with a fake model that follows the same interface.
+  Run `npm run ai:check` with your own key to try the real thing.

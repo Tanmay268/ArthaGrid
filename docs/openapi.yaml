@@ -14,6 +14,10 @@ info:
 servers:
   - url: /api/v1
 tags:
+  - name: AI Analyst
+    description: Chat with the AI Analyst, review traces, approve reports
+  - name: MCP
+    description: Model Context Protocol endpoint for external AI clients
   - name: Statements
     description: Bank statement import (upload, review, approve, import)
   - name: Auth
@@ -543,6 +547,110 @@ paths:
         '429': { description: Copilot rate limit exceeded }
         '503': { description: "AI copilot not configured (missing AZURE_OPENAI_API_KEY/AZURE_OPENAI_ENDPOINT) or Azure OpenAI temporarily unavailable" }
 
+  /ai/status:
+    get:
+      tags: [AI Analyst]
+      summary: Is AI enabled, and is the free quota cooling down?
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Status (no secrets) }
+  /ai/chat:
+    post:
+      tags: [AI Analyst]
+      summary: Ask the AI Analyst
+      description: Numbers always come from the server. Gemini is used only if aiConsent is true and quota allows; otherwise the answer is built from your data.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [message], properties: { message: { type: string, minLength: 2, maxLength: 1000 }, conversationId: { type: string }, aiConsent: { type: boolean, default: false } } }
+      responses:
+        '200': { description: 'Answer, mode (ai or deterministic), agents, data cards, pendingApproval' }
+        '400': { description: Invalid input }
+        '429': { description: Too many requests }
+  /ai/conversations:
+    get:
+      tags: [AI Analyst]
+      summary: Your conversations
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Paged list }
+  /ai/conversations/{conversationId}:
+    parameters:
+      - { name: conversationId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [AI Analyst]
+      summary: One conversation with messages
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Conversation }
+        '404': { description: Not found or not yours }
+    delete:
+      tags: [AI Analyst]
+      summary: Delete a conversation and its traces
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Deleted }
+  /ai/executions/{executionId}:
+    parameters:
+      - { name: executionId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [AI Analyst]
+      summary: Execution trace (agents, tools, timings, whether AI was used)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Trace }
+        '404': { description: Not found or not yours }
+  /ai/approvals/{approvalId}:
+    parameters:
+      - { name: approvalId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [AI Analyst]
+      summary: Approve or reject a report the assistant proposed
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [decision], properties: { decision: { type: string, enum: [approve, reject] } } }
+      responses:
+        '200': { description: Saved or rejected }
+        '404': { description: Not found or not yours }
+        '409': { description: Already used, or the draft changed }
+        '410': { description: Expired }
+  /ai/reports:
+    get:
+      tags: [AI Analyst]
+      summary: Saved reports
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Paged list }
+  /ai/reports/{reportId}:
+    parameters:
+      - { name: reportId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [AI Analyst]
+      summary: One report (saved or pending draft)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Report }
+        '404': { description: Not found or not yours }
+    delete:
+      tags: [AI Analyst]
+      summary: Delete a report
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Deleted }
+  /mcp:
+    post:
+      tags: [MCP]
+      summary: MCP Streamable HTTP endpoint (stateless, JSON-RPC)
+      description: Send MCP JSON-RPC with Accept 'application/json, text/event-stream'. The tool list depends on your role. GET and DELETE return 405.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: JSON-RPC response }
+        '401': { description: Not logged in }
   /statements/upload:
     post:
       tags: [Statements]

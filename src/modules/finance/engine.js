@@ -225,4 +225,6 @@ const buildReport = async ({ startDate, endDate, reportType = 'monthly' }) => {
     };
 };
 
-module.exports = { summary, trends, compareExpenses, ratios, anomalies, transactions, buildReport, SENSITIVITY, MIN_BASELINE };
+const { forecast } = require('./forecast');
+
+module.exports = { forecast, summary, trends, compareExpenses, ratios, anomalies, transactions, buildReport, SENSITIVITY, MIN_BASELINE };
