@@ -163,3 +163,57 @@ flowchart TD
 
 Every aggregation on the ledger passes through one plugin (`config/ledgerKinds.js`):
 transfers are removed; refund rows are turned into negative expenses. List screens and the running balance are unaffected, so the user still sees everything.
+
+---
+
+## W9. Reviewing and importing  *(Phase 5)*
+
+1. The user opens the preview: rows + summary. Held-back duplicates are unticked.
+2. The user edits rows (category, type, date, description), ticks/unticks, excludes. Each edit is checked
+   (a debit cannot be income, category must belong to the type, dates must be real). Amounts are read-only.
+3. **Request approval**: the server freezes the selected rows into a fingerprint (hash) and a summary → `approvalId` (15 min).
+4. The user reads "this will create N records, ₹X out, ₹Y in" and clicks **Import Selected Transactions**.
+5. **Confirm**: the approval must be (a) the user's own, (b) unexpired, (c) unused, (d) for exactly the same selection.
+   It is then consumed in one atomic step, so a double-click or two tabs cannot import twice.
+6. The statement is locked (`importing`). Each row is re-validated and re-checked for duplicates, then written.
+7. Caches are cleared; the dashboard shows the new data. Summary: imported, skipped (with reasons), totals.
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant API as API
+  participant A as Approval store
+  participant L as Ledger (Transaction)
+  U->>API: PATCH rows (edit / exclude / select)
+  U->>API: POST import-approval
+  API->>A: create approval (hash of exact selection, 15 min)
+  API-->>U: summary + approvalId
+  U->>API: POST confirm-import {approvalId}
+  API->>A: validate + consume atomically (owner, expiry, unused, same hash)
+  A-->>API: ok
+  API->>API: lock statement, re-validate rows, re-check duplicates
+  API->>L: insert rows (unique fingerprint index)
+  API->>API: clear caches, save summary
+  API-->>U: imported N, skipped M (reasons)
+```
+
+## W10. Human approval  *(Phase 5; reused by AI reports in Phase 8)*
+
+```mermaid
+flowchart TD
+  P[Prepared action: exact selection] --> H[Hash it]
+  H --> AP[Approval: user, kind, resource, hash, expires in 15 min]
+  AP --> C{User confirms}
+  C --> O{Is it the user's own approval?}
+  O -->|no| R404[404 not found]
+  O -->|yes| E{Expired?}
+  E -->|yes| R410[410 expired]
+  E -->|no| S{Already used?}
+  S -->|yes| R409[409 used]
+  S -->|no| M{Hash still matches the current data?}
+  M -->|no| R409b[409 selection changed]
+  M -->|yes| X[Atomically mark used, then run the action]
+```
+
+**Why an AI agent cannot approve its own work:** approvals are only created and consumed by the HTTP routes behind the user's login. No
+function the AI layer can call creates or consumes one.

@@ -60,9 +60,10 @@ const detectDuplicates = async (rows, { userId, accountScope, contentHash, windo
 
     const mark = (r, kind, t, why) => {
         const fromEarlierStatement = t.source === 'bank_statement' && t.statementImportId;
-        const status = kind === 'exact' || !fromEarlierStatement
-            ? (kind === 'probable' ? 'probable' : 'exact')
-            : (sameFileImports.has(String(t.statementImportId)) ? 'exact' : 'overlap');
+        // probable stays probable. A reference/fingerprint match is "exact" when it is the same file
+        // (or a hand-typed entry) and "overlap" when it came from an earlier, different statement.
+        const status = kind === 'probable' ? 'probable'
+            : fromEarlierStatement && !sameFileImports.has(String(t.statementImportId)) ? 'overlap' : 'exact';
         used.add(String(t._id));
         stats[status] += 1;
         put(r, {

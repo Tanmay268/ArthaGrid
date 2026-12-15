@@ -14,6 +14,8 @@ info:
 servers:
   - url: /api/v1
 tags:
+  - name: Statements
+    description: Bank statement import (upload, review, approve, import)
   - name: Auth
   - name: Transactions
   - name: Dashboard
@@ -540,6 +542,161 @@ paths:
         '403': { description: Role does not have read:analytics }
         '429': { description: Copilot rate limit exceeded }
         '503': { description: "AI copilot not configured (missing AZURE_OPENAI_API_KEY/AZURE_OPENAI_ENDPOINT) or Azure OpenAI temporarily unavailable" }
+
+  /statements/upload:
+    post:
+      tags: [Statements]
+      summary: Upload a bank statement (PDF, CSV or XLSX)
+      description: >
+        Multipart field `file`; optional text field `aiConsent=true` to let selected, redacted
+        descriptions be categorised by Gemini. Returns 202 immediately; poll `/statements/{id}/status`.
+        The file is checked by its real content, parsed in a worker thread and deleted straight after reading.
+        Not available on demo accounts.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                aiConsent: { type: string, enum: ["true", "false"] }
+      responses:
+        '202': { description: Accepted, processing started }
+        '400': { description: Not a valid file / empty / corrupt }
+        '403': { description: Demo account }
+        '413': { description: File too large }
+        '415': { description: Unsupported file type }
+        '429': { description: Too many uploads }
+  /statements:
+    get:
+      tags: [Statements]
+      summary: Your statement import history
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Paged list of your statements }
+  /statements/{statementId}:
+    parameters:
+      - { name: statementId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Statements]
+      summary: Statement details and summary (404 if it is not yours)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Details }
+        '404': { description: Not found }
+    delete:
+      tags: [Statements]
+      summary: Delete a statement and its staged rows (already-imported transactions are kept)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Deleted }
+        '409': { description: Import in progress }
+  /statements/{statementId}/status:
+    parameters:
+      - { name: statementId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Statements]
+      summary: Real processing stages with timings
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Status and stages }
+  /statements/{statementId}/preview:
+    parameters:
+      - { name: statementId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Statements]
+      summary: Extracted rows plus review summary
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: filter, in: query, schema: { type: string, enum: [review, duplicates, uncategorized] } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: Rows (amounts in integer paise) and summary }
+  /statements/{statementId}/rows/{rowId}:
+    parameters:
+      - { name: statementId, in: path, required: true, schema: { type: string } }
+      - { name: rowId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [Statements]
+      summary: Correct one row (date, description, category, type, selection, exclusion)
+      description: Amounts and balances can never be edited. Direction can only be set when it could not be read.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                transactionDate: { type: string, example: "2026-12-01" }
+                description: { type: string }
+                category: { type: string }
+                entryType: { type: string, enum: [income, expense, transfer, refund] }
+                direction: { type: string, enum: [debit, credit] }
+                selected: { type: boolean }
+                excluded: { type: boolean }
+      responses:
+        '200': { description: Updated row }
+        '400': { description: Invalid change }
+        '409': { description: Statement is not editable }
+  /statements/{statementId}/selection:
+    parameters:
+      - { name: statementId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [Statements]
+      summary: Select all valid rows, or none
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [mode], properties: { mode: { type: string, enum: [all_valid, none] } } }
+      responses:
+        '200': { description: New summary }
+  /statements/{statementId}/reprocess:
+    parameters:
+      - { name: statementId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Statements]
+      summary: Re-run categorisation and duplicate checks (rows you edited are kept)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { aiConsent: { type: boolean } } }
+      responses:
+        '202': { description: Summary after re-processing }
+  /statements/{statementId}/import-approval:
+    parameters:
+      - { name: statementId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Statements]
+      summary: Step 1 of import - freeze the selection and get an approval id
+      description: The approval is valid for 15 minutes and only for exactly this selection.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Summary of what would be created + approvalId }
+        '400': { description: Nothing selected }
+  /statements/{statementId}/confirm-import:
+    parameters:
+      - { name: statementId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Statements]
+      summary: Step 2 of import - confirm with the approval id
+      description: Imports the approved rows into your ledger. Safe to retry; repeats and races never create duplicates.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [approvalId], properties: { approvalId: { type: string } } }
+      responses:
+        '200': { description: Import summary }
+        '404': { description: Approval not found / not yours }
+        '409': { description: Selection changed, approval already used, or import in progress }
+        '410': { description: Approval expired }
 
   /health:
     get:

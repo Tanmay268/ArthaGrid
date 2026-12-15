@@ -44,6 +44,24 @@ const intelligenceSteps = () => require('./intelligence.service').steps;
 const setStatus = (importId, processingStatus, extra = {}) =>
     StatementImport.updateOne({ _id: importId }, { $set: { processingStatus, ...extra } });
 
+// Runs the intelligence steps in order. A failure in one step must NOT lose the
+// extracted rows: it is recorded, and the user can still review by hand.
+const runIntelligence = async ({ importId, userId }) => {
+    const stages = stageTracker(importId);
+    for (const step of intelligenceSteps()) {
+        await setStatus(importId, step.status);
+        await stages.start(step.name);
+        try {
+            const note = await step.run({ importId, userId });
+            await stages.finish(step.name, 'done', note);
+        } catch (err) {
+            logger.warn({ step: step.name, code: err.code, message: err.message }, 'statement step failed; continuing with manual review');
+            await stages.finish(step.name, 'failed', `This step could not run (${err.code || 'error'}); please review manually.`);
+        }
+    }
+    await setStatus(importId, 'awaiting_confirmation');
+};
+
 const processStatement = async ({ importId, userId, filePath, fileType }) => {
     const started = Date.now();
     const stages = stageTracker(importId);
@@ -96,19 +114,7 @@ const processStatement = async ({ importId, userId, filePath, fileType }) => {
         } });
         await stages.finish('extracting', 'done', `${t.length} records${extracted.skipped.length ? `, ${extracted.skipped.length} lines skipped` : ''}`);
 
-        // Intelligence steps (categorise, duplicates, reconcile…). A failure in an
-        // optional step must NOT lose the extracted rows: the user can still review.
-        for (const step of intelligenceSteps()) {
-            await setStatus(importId, step.status);
-            await stages.start(step.name);
-            try {
-                const note = await step.run({ importId, userId });
-                await stages.finish(step.name, 'done', note);
-            } catch (err) {
-                logger.warn({ step: step.name, code: err.code, message: err.message }, 'statement step failed; continuing with manual review');
-                await stages.finish(step.name, 'failed', 'This step could not run; please review manually.');
-            }
-        }
+        await runIntelligence({ importId, userId });
 
         await setStatus(importId, 'awaiting_confirmation');
         metrics.statementProcessingDuration.observe({ outcome: 'ok' }, (Date.now() - started) / 1000);
@@ -221,4 +227,4 @@ const failStaleImports = async () => {
 const waitForJob = (id) => inflight.get(String(id)) || Promise.resolve();
 const waitForAllJobs = () => Promise.allSettled([...inflight.values()]);
 
-module.exports = { createFromUpload, processStatement, list, getStatus, getPreview, getOwned, remove, failStaleImports, waitForJob, waitForAllJobs };
+module.exports = { createFromUpload, processStatement, runIntelligence, list, getStatus, getPreview, getOwned, remove, failStaleImports, waitForJob, waitForAllJobs };

@@ -3,9 +3,8 @@
 Upload a bank statement instead of typing every transaction. ArthaGrid reads it,
 shows you a review table, and only adds the transactions **you approve**.
 
-> Status: extraction (Phase 3) and intelligence — categorisation, duplicates,
-> reconciliation, transfers/refunds (Phase 4) — are built. The review/confirm/import
-> step (Phase 5) is documented below as it is added.
+> Status: complete for the backend — extraction, intelligence, review, approval and
+> import (Phases 3-5). The upload/review screens come in Phase 9.
 
 ## Supported files
 | Type | How it is read |
@@ -117,6 +116,29 @@ Similarity only ever *flags*; it never throws a transaction away. Soft-deleting 
   submitted content. That is exactly why consent is required and why so little is sent.
 - If the quota is used up or Gemini is down, categorising simply stops there; everything else continues.
 
+## Reviewing and importing
+1. **Look** at `GET /statements/:id/preview` — rows plus a summary (detected, valid new, duplicates, need review, uncategorised, debit/credit totals).
+2. **Correct** rows with `PATCH /statements/:id/rows/:rowId`: date, description, category, type
+   (income / expense / transfer / refund), select or exclude. Amounts and balances can **never** be edited
+   (they come from the statement; if one is wrong, exclude the row). A direction can only be supplied when it could not be read.
+   Changing a category teaches ArthaGrid: next time that merchant gets your category (only for you).
+3. **Select** with `PATCH /statements/:id/selection` (`all_valid` skips held-back duplicates; those need a conscious per-row choice).
+4. **Approve**: `POST /statements/:id/import-approval` freezes exactly the selected rows and tells you how many records
+   will be created and the debit/credit totals. You get an `approvalId` valid for 15 minutes.
+5. **Confirm**: `POST /statements/:id/confirm-import { approvalId }`. The server then:
+   - checks the approval is yours, unexpired, unused and **matches the current selection exactly** (any edit after step 4 voids it),
+   - locks the statement so a second import cannot start,
+   - re-validates every row (date, amount, direction, category) and skips — never "repairs" — bad ones,
+   - re-checks duplicates against the ledger,
+   - writes the records (the unique fingerprint index makes repeats and races harmless),
+   - clears caches so dashboards update immediately, and returns a summary (imported / skipped with reasons).
+6. A record imported from a statement looks like a normal transaction plus provenance:
+   `source: bank_statement`, `statementImportId`, `sourceTransactionReference`, `fingerprint`, `importedAt`, `categorySource`, `reviewStatus`.
+   Rows left with no category are saved as `other_income` / `other_expense` with `reviewStatus: needs_review`.
+
+Safe to retry: if an import is interrupted the statement becomes *partially completed*; confirm again and already-imported rows are skipped.
+`POST /statements/:id/reprocess` re-runs categorisation and duplicate checks (rows you edited are kept), for example after you consent to AI.
+
 ## Privacy and safety
 - Files are stored in a private temp folder under random names and **deleted right after reading**
   (also on failure; a sweep at startup removes leftovers).
@@ -139,6 +161,11 @@ It runs locally; no page image leaves the server. Without it, a scanned PDF fail
 | GET | `/api/v1/statements/:id` | details and summary |
 | GET | `/api/v1/statements/:id/status` | real processing stages |
 | GET | `/api/v1/statements/:id/preview` | extracted rows (`?filter=review|duplicates|uncategorized`) |
+| PATCH | `/api/v1/statements/:id/rows/:rowId` | correct a row |
+| PATCH | `/api/v1/statements/:id/selection` | select all valid / none |
+| POST | `/api/v1/statements/:id/reprocess` | re-run intelligence |
+| POST | `/api/v1/statements/:id/import-approval` | step 1: freeze selection, get approval id |
+| POST | `/api/v1/statements/:id/confirm-import` | step 2: import with the approval id |
 | DELETE | `/api/v1/statements/:id` | delete statement + staged rows (imported transactions stay) |
 
 ## Limitations (honest list)
@@ -147,4 +174,6 @@ It runs locally; no page image leaves the server. Without it, a scanned PDF fail
 - PDF columns are found by position. Heavily unusual layouts (multi-column pages, merged cells)
   may fall back to review mode.
 - The OCR path is implemented but not exercised in automated tests.
+- Transfers are labelled and excluded from totals, but a matching pair across two accounts is only *flagged* (`possible_transfer_pair`), not auto-linked.
+- MongoDB multi-document transactions need a replica set (free Atlas has one, a local standalone does not), so the import is made *recoverable* (per-row writes, unique index, resumable) rather than all-or-nothing.
 - Day-first dates (03/04/2026 = 3 April) are assumed.

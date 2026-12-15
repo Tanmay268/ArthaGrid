@@ -270,3 +270,42 @@ What we did → What to remember.**
   by budgets, charts and validators. **Decision:** don't rename or add categories (that would ripple through
   everything); map the richer ideas onto the existing ones (table in `docs/statements.md`).
 - **Trade-off:** less detail in charts (groceries and restaurants are both "food"); can be revisited by extending the enum.
+
+---
+
+## Phase 5 — Review, approval and the actual import
+
+### 37. "Are you sure?" must mean *these exact rows*
+- **Problem:** A simple "confirm" button can be abused: edit rows after clicking approve, click twice, reuse an old confirmation, or approve in another tab.
+- **What we did:** Approval is a two-step handshake. Step 1 freezes the exact selection into a hash and
+  returns an `approvalId`. Step 2 accepts it only if it is the user's own, not expired (15 min), not already used,
+  and the hash still matches. Marking it "used" is one atomic database update, so two simultaneous confirmations
+  produce one import and one `409`. Tests cover each rejection (modified, reused, expired, other user, made-up id, double-click).
+- **Why an AI can't do this:** the approval functions are only reachable from authenticated HTTP routes, never from the AI layer.
+
+### 38. No database transactions on a plain MongoDB
+- **Problem:** "All-or-nothing" imports need MongoDB multi-document transactions, which need a replica set.
+  Free Atlas has one, but local development and the in-memory test database do not.
+- **What we did (trade-off):** make the import **recoverable** instead of atomic: the statement is locked, rows are written
+  with pre-generated ids and a unique fingerprint index, each landed row is marked, and an interrupted import becomes
+  "partially completed" so retrying skips what already landed. Result: no duplicates and no lost work.
+
+### 39. Overlapping statements: "same transaction" vs "same file"
+- A first version labelled everything "exact". The distinction matters to users: re-uploading the **same file** is "exact",
+  an **earlier, different statement** covering the same days is "overlap". We compare the stored file hash to tell them apart.
+  Both are unticked by default; the ledger's unique index is the final guard even if someone force-ticks them.
+
+### 40. Editing must not become a back door to changing money
+- Users may fix dates, text, categories and types. They may **not** edit amounts or balances (those are the statement's facts).
+  If a row is wrong the user excludes it. The one exception is a direction that could not be read at all.
+- Every edit is checked: a debit can't be "income", a credit can't be "expense", a category must belong to the type.
+  At import time everything is validated **again** (a row can have changed or the DB been edited meanwhile); bad rows are skipped, never auto-fixed.
+
+### 41. Learning from corrections, safely
+- Changing a category saves "this merchant → this category" **for that user only**. It is used before any rule or AI on their next statement,
+  so the AI is asked less and answers get better. A test proves another user's statement does not see it.
+
+### 42. Small bugs that tests caught
+- Overlap detection returned "exact" for everything (a mixed-up condition) until a test of two overlapping statements failed.
+- A test imported a statement and *then* tried an invalid approval id, getting `409` instead of `404` because a finished
+  statement can't be imported again. The order in the test was wrong, not the rule; fixed by checking the made-up id first.
