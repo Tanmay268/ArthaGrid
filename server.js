@@ -14,6 +14,10 @@ let server;
 const start = async () => {
     await connectDB();
     await connectPostgres(); // optional — analytics falls back to MongoDB if this doesn't connect (see decisions.md #17)
+    // Housekeeping for bank-statement import: clear leftovers of any interrupted run.
+    const { failStaleImports } = require('./src/modules/statements/services/statement.service');
+    const { sweepTempDir } = require('./src/modules/statements/upload/upload.middleware');
+    await Promise.all([failStaleImports(), sweepTempDir()]).catch((err) => logger.warn({ message: err.message }, 'statement housekeeping failed'));
     server = app.listen(PORT, () => logger.info(`Server running on port ${PORT}`));
 };
 

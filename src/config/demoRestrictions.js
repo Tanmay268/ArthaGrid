@@ -9,6 +9,12 @@
 
 const RESTRICTED = [
     {
+        key: 'statement_upload',
+        label: 'Uploading bank statements (the demo sandbox is shared, so real documents must never be uploaded)',
+        method: 'POST',
+        pattern: /^\/api\/v1\/statements(\/.*)?$/,
+    },
+    {
         key: 'profile_settings',
         label: 'Editing the profile, password and email-report settings',
         method: 'PATCH',

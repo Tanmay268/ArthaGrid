@@ -121,5 +121,33 @@ const geminiTokens = new client.Counter({
     registers: [register],
 });
 
+// ─── Statement import metrics ─────────────────────────────────────────────────
+const statementUploads = new client.Counter({
+    name: 'arthagrid_statement_uploads_total',
+    help: 'Bank statement uploads by file type and outcome',
+    labelNames: ['file_type', 'outcome'], // outcome: accepted | rejected
+    registers: [register],
+});
+const statementProcessingDuration = new client.Histogram({
+    name: 'arthagrid_statement_processing_duration_seconds',
+    help: 'Time to process an uploaded statement up to the review screen',
+    labelNames: ['outcome'], // ok | failed
+    buckets: [0.1, 0.5, 1, 2, 5, 10, 30, 60],
+    registers: [register],
+});
+const statementImports = new client.Counter({
+    name: 'arthagrid_statement_imports_total',
+    help: 'Confirmed statement imports by outcome',
+    labelNames: ['outcome'], // completed | partially_completed | failed
+    registers: [register],
+});
+const statementDuplicates = new client.Counter({
+    name: 'arthagrid_statement_duplicate_transactions_total',
+    help: 'Transactions found to be duplicates while processing statements',
+    labelNames: ['kind'], // exact | probable | overlap
+    registers: [register],
+});
+
 module.exports = {
+    statementUploads, statementProcessingDuration, statementImports, statementDuplicates,
     geminiRequests, geminiQuotaErrors, geminiTokens, register, metricsMiddleware, getHttpSummary, estimateQuantile };

@@ -133,3 +133,74 @@ What we did → What to remember.**
 - All Phase 1 tests use a **mocked** Gemini client (18 tests). We could not make a
   live call without your API key, so the exact JSON-schema subset Gemini accepts
   is unverified until you run `npm run ai:check`.
+
+---
+
+## Phase 3 — Reading bank statements safely
+
+### 18. Money must never pass through floating-point numbers
+- **Problem:** In JavaScript `0.1 + 0.2` is `0.30000000000000004`. A statement with
+  hundreds of rows could end up a few paise off, and a "balance check" or a
+  duplicate fingerprint would fail for no visible reason.
+- **What we did:** Amounts are read from the *text* and stored as whole paise
+  (₹12.34 → 1234). Only the final step into the existing ledger divides by 100.
+- **Trade-off:** The existing ledger still stores rupees as a normal number (changing it would
+  break all the dashboard maths), so exactness lives inside the import pipeline.
+
+### 19. PDF tables have no columns — empty cells simply vanish
+- **Problem:** In a PDF a blank "Debit" cell is just *nothing*. Counting cells shifts every
+  later column, so a ₹500 credit could be read as a debit.
+- **What we did:** The PDF reader keeps each piece of text's x-position. Columns are matched
+  to the header by position (right edge for numbers, left edge for text). Our first fixture
+  proved the safety net: when the header overflowed its column the extractor said
+  "both debit and credit" and refused to guess instead of importing wrong numbers.
+
+### 20. Heavy parsing must not freeze the website
+- **Problem:** Parsing a PDF or spreadsheet is CPU work. On a one-instance free host that would
+  stall every other user (and our p95 latency numbers).
+- **What we did:** Parsing runs in a **worker thread** with a memory cap (512 MB) and a time
+  limit; a bad file can only kill its own worker. The API answers `202 Accepted` immediately and
+  the browser polls a real status. At most 2 jobs run at once.
+- **Alternative considered:** a separate worker service. Rejected for now (a second free service
+  would sleep and add complexity); the code is isolated enough to move later.
+
+### 21. Never trust the file name or the browser's file type
+- **What we did:** We check the file's real first bytes. A `.pdf` that starts with `MZ` (an
+  executable) is rejected; so are `.csv` files that are really zips, `.xlsx` files with macros,
+  PDFs with launch/JavaScript actions, empty files, and oversized files. Files are saved with random
+  names and no extension, so a name like `../../etc/passwd` can never reach the disk path.
+
+### 22. Library problems we hit
+- `pdfkit` (used only to *create test PDFs*) depends on ES modules that Jest cannot load.
+  **Fix:** the test PDF is written by a tiny separate Node process.
+- `pdfjs-dist` is ES-module only. **Fix:** loaded with a dynamic `import()` inside the worker thread.
+- `xlsx` (SheetJS on npm) is unmaintained with known security problems, so we used `exceljs`.
+
+### 23. A background job that outlived its test
+- **Problem:** One test uploaded a file and ended before processing finished; the job then
+  wrote rows into the *next* test's database ("expected 5, got 10").
+- **What we did:** Jobs are tracked in memory and tests wait for them before wiping the
+  database. The same tracker lets a server shutdown wait for running jobs.
+- **Lesson:** background work needs a way to be awaited.
+
+### 24. A server restart can leave a job "processing" forever
+- **What we did:** On startup, any statement stuck in a working state for more than 10 minutes is
+  marked failed with "Processing was interrupted. Please upload again", and old temp files are swept.
+
+### 25. The demo site is shared, real bank statements are not
+- **Problem:** Demo accounts all share one database. A visitor uploading a *real* statement would
+  expose it to every other demo visitor.
+- **What we did:** Statement upload is a locked feature on demo accounts (403 `DEMO_RESTRICTED`).
+
+### 26. Scanned PDFs (OCR) — an honest trade-off
+- **Decision:** OCR is optional and lazy. `tesseract.js` + a canvas library are heavy, slow and
+  download a language model at first use, which is a poor fit for a free instance.
+  Without OCR the user gets a clear message and can upload CSV/XLSX or a text PDF.
+- **Not verified:** the OCR code path is not covered by automated tests. It is documented as such.
+- **Privacy choice:** we deliberately did **not** use Gemini's image reading for scans, because that
+  would send the whole statement to Google.
+
+### 27. Real bank files will differ from our test files
+- Our fixtures imitate the column names of common Indian banks but are synthetic. To limit the
+  damage of an unknown layout: unknown headers → fallback → every row flagged "needs review", and the
+  direction (debit/credit) is left empty rather than guessed.
